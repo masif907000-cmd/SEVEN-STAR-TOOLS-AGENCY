@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Shop | Seven Star Tools</title>
+<link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar"></div>
+    <div class="main">
+      <div class="topbar" id="topbar"></div>
+
+      <!-- Paid tools -->
+      <div class="card" style="margin-bottom:24px;">
+        <div class="section-title">Premium Tools <span class="count" id="tool-count">0</span></div>
+        <p style="color:var(--text-muted); font-size:13px; margin:-8px 0 16px;">Select a tool, pay via JazzCash or EasyPaisa, upload proof — admin activates your access.</p>
+        <div class="grid" id="tools-grid">
+          <div class="empty-state">Loading...</div>
+        </div>
+      </div>
+
+      <!-- Checkout -->
+      <div class="card hidden" id="checkout-card" style="margin-bottom:24px;">
+        <div class="section-title">Complete Payment</div>
+        <div id="payment-instructions"></div>
+        <form id="payment-form" style="margin-top:16px; max-width:520px;">
+          <div class="form-group">
+            <label>Payment Method</label>
+            <select name="method" id="method-select" required>
+              <option value="jazzcash">JazzCash</option>
+              <option value="easypaisa">EasyPaisa</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Transaction ID / Reference</label>
+            <input type="text" name="transaction_ref" placeholder="e.g. TXN123456" />
+          </div>
+          <div class="form-group">
+            <label>Upload Payment Screenshot</label>
+            <input type="file" name="proof" accept="image/png,image/jpeg,image/webp" required />
+          </div>
+          <div style="display:flex; gap:10px;">
+            <button type="button" class="btn btn-outline" style="width:auto;" onclick="cancelCheckout()">Cancel</button>
+            <button type="submit" class="btn btn-primary" style="width:auto; flex:1;">Submit for Approval</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Free affiliate directory -->
+      <div class="card">
+        <div class="section-title">Free Tools Directory <span class="count" id="affiliate-count">0</span></div>
+        <p style="color:var(--text-muted); font-size:13px; margin:-8px 0 16px;">Click "Visit" to go to each tool's official website and create your own free or paid account directly.</p>
+        <div class="grid" id="affiliate-grid">
+          <div class="empty-state">Loading...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+  <script>
+    let selectedTool = null;
+    let paymentMethods = [];
+
+    function renderPaidTools(tools) {
+      const grid = document.getElementById("tools-grid");
+      document.getElementById("tool-count").textContent = tools.length;
+      if (tools.length === 0) {
+        grid.innerHTML = `<div class="empty-state">No premium tools available yet.</div>`;
+        return;
+      }
+      grid.innerHTML = tools
+        .map(
+          (tool) => `
+          <div class="tool-card">
+            <div class="tool-icon">${toolIconHtml(tool)}</div>
+            <div class="tool-body">
+              <h4>${tool.name}</h4>
+              <p>${tool.description || ""}</p>
+              <div class="tool-footer">
+                <strong style="color:var(--primary-dark);">PKR ${Number(tool.price).toFixed(0)}<small style="font-weight:500;color:var(--text-muted);"> / ${tool.duration_days}d</small></strong>
+                <button class="btn btn-primary btn-sm" onclick="selectTool(${tool.id})">Subscribe</button>
+              </div>
+            </div>
+          </div>`
+        )
+        .join("");
+    }
+
+    function renderAffiliateTools(tools) {
+      const grid = document.getElementById("affiliate-grid");
+      document.getElementById("affiliate-count").textContent = tools.length;
+      if (tools.length === 0) {
+        grid.innerHTML = `<div class="empty-state">No referral tools listed yet.</div>`;
+        return;
+      }
+      grid.innerHTML = tools
+        .map(
+          (tool) => `
+          <div class="tool-card">
+            <div class="tool-icon">${toolIconHtml(tool)}</div>
+            <div class="tool-body">
+              <h4>${tool.name}</h4>
+              <p>${tool.description || ""}</p>
+              <div class="tool-footer">
+                <span class="badge">${tool.category || "Tool"}</span>
+                <a class="btn btn-outline btn-sm" href="${tool.external_link}" target="_blank" rel="noopener">Visit &#8599;</a>
+              </div>
+            </div>
+          </div>`
+        )
+        .join("");
+    }
+
+    function renderPaymentInstructions() {
+      const box = document.getElementById("payment-instructions");
+      const method = document.getElementById("method-select").value;
+      const info = paymentMethods.find((m) => m.method_name === method);
+      if (!info) {
+        box.innerHTML = `<div class="alert alert-error">Payment method not configured. Contact admin.</div>`;
+        return;
+      }
+      box.innerHTML = `
+        <div class="alert alert-success">
+          Send <strong>PKR ${Number(selectedTool.price).toFixed(0)}</strong> to:<br/>
+          <strong>${info.account_title}</strong> &mdash; ${info.account_number} (${info.method_name})<br/>
+          <span style="font-size:13px;">${info.instructions || ""}</span>
+        </div>`;
+    }
+
+    function selectTool(toolId) {
+      selectedTool = window.__tools.find((t) => t.id === toolId);
+      document.getElementById("checkout-card").classList.remove("hidden");
+      renderPaymentInstructions();
+      document.getElementById("checkout-card").scrollIntoView({ behavior: "smooth" });
+    }
+
+    function cancelCheckout() {
+      document.getElementById("checkout-card").classList.add("hidden");
+      selectedTool = null;
+    }
+
+    document.getElementById("method-select").addEventListener("change", () => {
+      if (selectedTool) renderPaymentInstructions();
+    });
+
+    document.getElementById("payment-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!selectedTool) return;
+      const form = new FormData(e.target);
+      const fd = new FormData();
+      fd.append("tool_id", selectedTool.id);
+      fd.append("method", form.get("method"));
+      fd.append("transaction_ref", form.get("transaction_ref") || "");
+      fd.append("proof", form.get("proof"));
+      try {
+        await api("/api/payments", { method: "POST", body: fd, isForm: true });
+        showToast("Payment submitted! Awaiting admin approval.");
+        cancelCheckout();
+        e.target.reset();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    (async function init() {
+      const currentUser = await requireAuth();
+      if (!currentUser) return;
+      renderSidebar("shop", currentUser);
+      renderTopbar("Shop", "Browse tools and subscribe, or explore free referral tools.", currentUser);
+
+      try {
+        const allTools = await api("/api/tools");
+        window.__tools = allTools.filter((t) => !t.is_affiliate);
+        renderPaidTools(window.__tools);
+        renderAffiliateTools(allTools.filter((t) => t.is_affiliate));
+        paymentMethods = await api("/api/payment-methods");
+        const params = new URLSearchParams(window.location.search);
+        const preselect = params.get("tool");
+        if (preselect) selectTool(Number(preselect));
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    })();
+  </script>
+</body>
+</html>

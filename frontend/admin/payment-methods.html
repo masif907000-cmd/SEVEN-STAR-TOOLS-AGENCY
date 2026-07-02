@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Payment Methods | Seven Star Tools</title>
+<link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar"></div>
+    <div class="main">
+      <div class="topbar" id="topbar"></div>
+
+      <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(320px,1fr));">
+        <div class="card">
+          <div class="section-title">JazzCash</div>
+          <form class="method-form" data-method="jazzcash">
+            <div class="form-group">
+              <label>Account Title</label>
+              <input type="text" name="account_title" required />
+            </div>
+            <div class="form-group">
+              <label>Account Number</label>
+              <input type="text" name="account_number" required />
+            </div>
+            <div class="form-group">
+              <label>Instructions (shown to users)</label>
+              <textarea name="instructions" rows="3"></textarea>
+            </div>
+            <div class="form-group">
+              <label><input type="checkbox" name="is_active" checked style="width:auto; margin-right:8px;" />Active</label>
+            </div>
+            <button type="submit" class="btn btn-primary">Save</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="section-title">EasyPaisa</div>
+          <form class="method-form" data-method="easypaisa">
+            <div class="form-group">
+              <label>Account Title</label>
+              <input type="text" name="account_title" required />
+            </div>
+            <div class="form-group">
+              <label>Account Number</label>
+              <input type="text" name="account_number" required />
+            </div>
+            <div class="form-group">
+              <label>Instructions (shown to users)</label>
+              <textarea name="instructions" rows="3"></textarea>
+            </div>
+            <div class="form-group">
+              <label><input type="checkbox" name="is_active" checked style="width:auto; margin-right:8px;" />Active</label>
+            </div>
+            <button type="submit" class="btn btn-primary">Save</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+  <script>
+    function fillForm(form, method) {
+      form.account_title.value = method.account_title;
+      form.account_number.value = method.account_number;
+      form.instructions.value = method.instructions || "";
+      form.is_active.checked = method.is_active;
+    }
+
+    document.querySelectorAll(".method-form").forEach((form) => {
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const data = new FormData(form);
+        try {
+          await api(`/api/payment-methods/${form.dataset.method}`, {
+            method: "PUT",
+            body: {
+              account_title: data.get("account_title"),
+              account_number: data.get("account_number"),
+              instructions: data.get("instructions"),
+              is_active: data.get("is_active") === "on",
+            },
+          });
+          showToast(`${form.dataset.method} updated.`);
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+    });
+
+    (async function init() {
+      const currentUser = await requireAuth(["main_admin"]);
+      if (!currentUser) return;
+      renderSidebar("admin-methods", currentUser);
+      renderTopbar("Payment Methods", "Configure the JazzCash/EasyPaisa account shown to users at checkout.", currentUser);
+
+      try {
+        const methods = await api("/api/payment-methods");
+        methods.forEach((m) => {
+          const form = document.querySelector(`.method-form[data-method="${m.method_name}"]`);
+          if (form) fillForm(form, m);
+        });
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    })();
+  </script>
+</body>
+</html>

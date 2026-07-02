@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Admin Overview | Seven Star Tools</title>
+<link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar"></div>
+    <div class="main">
+      <div class="topbar" id="topbar"></div>
+
+      <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(200px,1fr)); margin-bottom:24px;">
+        <div class="card">
+          <p style="color:var(--text-muted); margin:0 0 6px; font-size:13px;">Total Users</p>
+          <h2 style="margin:0; font-size:30px;" id="stat-users">-</h2>
+        </div>
+        <div class="card">
+          <p style="color:var(--text-muted); margin:0 0 6px; font-size:13px;">Total Tools</p>
+          <h2 style="margin:0; font-size:30px;" id="stat-tools">-</h2>
+        </div>
+        <div class="card">
+          <p style="color:var(--text-muted); margin:0 0 6px; font-size:13px;">Pending Payments</p>
+          <h2 style="margin:0; font-size:30px;" id="stat-pending">-</h2>
+        </div>
+        <div class="card">
+          <p style="color:var(--text-muted); margin:0 0 6px; font-size:13px;">Active Subscriptions Sold</p>
+          <h2 style="margin:0; font-size:30px;" id="stat-approved">-</h2>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Quick Links</div>
+        <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(180px,1fr));">
+          <a class="btn btn-outline" href="/admin/tools.html">Update Panel</a>
+          <a class="btn btn-outline" href="/admin/reseller.html">Reseller Panel</a>
+          <a class="btn btn-outline" href="/admin/payments.html">Review Payments</a>
+          <a class="btn btn-outline" href="/admin/users.html">Browse Users</a>
+          <a class="btn btn-outline" href="/admin/admins.html">Admin Accounts</a>
+          <a class="btn btn-outline" href="/admin/payment-methods.html">Payment Methods</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+  <script>
+    (async function init() {
+      const currentUser = await requireAuth(["main_admin"]);
+      if (!currentUser) return;
+      renderSidebar("admin-dashboard", currentUser);
+      renderTopbar("Admin Overview", "Snapshot of your platform.", currentUser);
+
+      try {
+        const [users, tools, pending, approved] = await Promise.all([
+          api("/api/admin/users"),
+          api("/api/admin/tools"),
+          api("/api/admin/payments?status_filter=pending"),
+          api("/api/admin/payments?status_filter=approved"),
+        ]);
+        document.getElementById("stat-users").textContent = users.length;
+        document.getElementById("stat-tools").textContent = tools.length;
+        document.getElementById("stat-pending").textContent = pending.length;
+        document.getElementById("stat-approved").textContent = approved.length;
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    })();
+  </script>
+</body>
+</html>

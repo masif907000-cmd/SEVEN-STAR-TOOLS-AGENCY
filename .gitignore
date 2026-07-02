@@ -1,0 +1,30 @@
+# Python
+backend/venv/
+backend/__pycache__/
+backend/app/__pycache__/
+backend/app/**/__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Environment (contains passwords — never commit)
+backend/.env
+
+# Uploaded files (user data)
+backend/uploads/
+
+# Logs
+backend/uvicorn_out.log
+backend/uvicorn_err.log
+
+# Database
+*.db
+*.sqlite3
+
+# OS
+.DS_Store
+Thumbs.db
+
+# VSCode
+.vscode/

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>My Profile | Seven Star Tools</title>
+<link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar"></div>
+    <div class="main">
+      <div class="topbar" id="topbar"></div>
+
+      <div class="card" style="max-width:560px; margin-bottom:24px;">
+        <div class="section-title">Profile Details</div>
+        <form id="profile-form">
+          <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" name="full_name" id="full_name" />
+          </div>
+          <div class="form-group">
+            <label>Username</label>
+            <input type="text" id="username" disabled />
+          </div>
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" name="email" id="email" required />
+          </div>
+          <button type="submit" class="btn btn-primary">Save Profile</button>
+        </form>
+      </div>
+
+      <div class="card" style="max-width:560px;">
+        <div class="section-title">Change Password</div>
+        <form id="password-form">
+          <div class="form-group">
+            <label>Current Password</label>
+            <input type="password" name="current_password" required />
+          </div>
+          <div class="form-group">
+            <label>New Password</label>
+            <input type="password" name="new_password" required minlength="6" />
+          </div>
+          <button type="submit" class="btn btn-outline">Update Password</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+  <script>
+    (async function init() {
+      const currentUser = await requireAuth();
+      if (!currentUser) return;
+      renderSidebar("profile", currentUser);
+      renderTopbar("My Profile", "Update your personal details and password.", currentUser);
+
+      document.getElementById("full_name").value = currentUser.full_name || "";
+      document.getElementById("username").value = currentUser.username;
+      document.getElementById("email").value = currentUser.email;
+    })();
+
+    document.getElementById("profile-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = new FormData(e.target);
+      try {
+        await api("/api/auth/me", {
+          method: "PUT",
+          body: { full_name: form.get("full_name"), email: form.get("email") },
+        });
+        showToast("Profile updated.");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    document.getElementById("password-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = new FormData(e.target);
+      try {
+        await api("/api/auth/change-password", {
+          method: "POST",
+          body: {
+            current_password: form.get("current_password"),
+            new_password: form.get("new_password"),
+          },
+        });
+        showToast("Password updated.");
+        e.target.reset();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+  </script>
+</body>
+</html>

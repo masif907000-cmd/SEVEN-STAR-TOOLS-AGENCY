@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Seven Star Tools | Login</title>
+<link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <div class="auth-shell">
+    <div class="auth-hero">
+      <span class="badge-pill">&#9679; Platform Online</span>
+      <h1>Access Premium <span>Digital Tools</span></h1>
+      <p>Sign in to unlock powerful writing, SEO, and marketing tools — all in one subscription.</p>
+    </div>
+
+    <div class="auth-panel">
+      <div class="brand">
+        <img src="/assets/img/logo.svg" alt="logo" onerror="this.style.display='none'" />
+        <div>
+          <h2>Seven Star <span>Tools</span></h2>
+        </div>
+      </div>
+
+      <div class="portal-switch">
+        <button class="portal-btn active" data-portal="user" onclick="switchPortal('user')">
+          <span class="portal-icon">&#128100;</span> User Login
+        </button>
+        <button class="portal-btn" data-portal="admin" onclick="switchPortal('admin')">
+          <span class="portal-icon">&#128274;</span> Admin Login
+        </button>
+      </div>
+
+      <div class="tabs" id="user-tabs">
+        <button class="tab-btn active" data-tab="login" onclick="switchTab('login')">Login</button>
+        <button class="tab-btn" data-tab="register" onclick="switchTab('register')">Create Account</button>
+      </div>
+
+      <div id="alert-box"></div>
+
+      <form id="login-form">
+        <h3 id="login-heading">Welcome Back</h3>
+        <p class="subtitle" id="login-subtitle">Sign in to access your dashboard</p>
+        <div class="form-group">
+          <label>Username</label>
+          <input type="text" name="username" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" name="password" required autocomplete="current-password" />
+        </div>
+        <button type="submit" class="btn btn-primary">Login</button>
+      </form>
+
+      <form id="register-form" class="hidden">
+        <h3>Create your account</h3>
+        <p class="subtitle">Sign up to start using premium tools</p>
+        <div class="form-group">
+          <label>Full Name</label>
+          <input type="text" name="full_name" />
+        </div>
+        <div class="form-group">
+          <label>Username</label>
+          <input type="text" name="username" required minlength="3" />
+        </div>
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" name="email" required />
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" name="password" required minlength="6" />
+        </div>
+        <button type="submit" class="btn btn-primary">Create Account</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/assets/js/api.js?v=2"></script>
+  <script>
+    let currentPortal = "user";
+
+    function switchPortal(portal) {
+      currentPortal = portal;
+      document.querySelectorAll(".portal-btn").forEach((b) => b.classList.toggle("active", b.dataset.portal === portal));
+      document.getElementById("user-tabs").classList.toggle("hidden", portal === "admin");
+      document.getElementById("register-form").classList.add("hidden");
+      switchTab("login");
+
+      if (portal === "admin") {
+        document.getElementById("login-heading").textContent = "Admin Login";
+        document.getElementById("login-subtitle").textContent = "Sign in with your admin or staff account";
+      } else {
+        document.getElementById("login-heading").textContent = "Welcome Back";
+        document.getElementById("login-subtitle").textContent = "Sign in to access your dashboard";
+      }
+      document.getElementById("alert-box").innerHTML = "";
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+      document.getElementById("login-form").classList.toggle("hidden", tab !== "login");
+      document.getElementById("register-form").classList.toggle("hidden", tab !== "register" || currentPortal === "admin");
+      document.getElementById("alert-box").innerHTML = "";
+    }
+
+    function showAlert(message, type = "error") {
+      document.getElementById("alert-box").innerHTML = `<div class="alert alert-${type}">${message}</div>`;
+    }
+
+    function redirectAfterLogin(user) {
+      if (user.role === "main_admin") window.location.href = "/admin/dashboard.html";
+      else if (user.role === "super_admin") window.location.href = "/admin/reseller.html";
+      else if (user.role === "tool_admin") window.location.href = "/admin/tools.html";
+      else window.location.href = "/dashboard.html";
+    }
+
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = new FormData(e.target);
+      try {
+        const user = await api("/api/auth/login", {
+          method: "POST",
+          body: { username: form.get("username"), password: form.get("password") },
+        });
+        const adminRoles = ["main_admin", "super_admin", "tool_admin"];
+        if (currentPortal === "admin" && !adminRoles.includes(user.role)) {
+          await api("/api/auth/logout", { method: "POST" });
+          showAlert("This account doesn't have admin access. Use the User Login tab instead.");
+          return;
+        }
+        redirectAfterLogin(user);
+      } catch (err) {
+        showAlert(err.message);
+      }
+    });
+
+    document.getElementById("register-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = new FormData(e.target);
+      try {
+        const user = await api("/api/auth/register", {
+          method: "POST",
+          body: {
+            full_name: form.get("full_name"),
+            username: form.get("username"),
+            email: form.get("email"),
+            password: form.get("password"),
+          },
+        });
+        redirectAfterLogin(user);
+      } catch (err) {
+        showAlert(err.message);
+      }
+    });
+
+    // If already logged in, skip straight to the right dashboard.
+    api("/api/auth/me").then(redirectAfterLogin).catch(() => {});
+  </script>
+</body>
+</html>

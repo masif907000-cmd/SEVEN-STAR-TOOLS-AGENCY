@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Plans | Seven Star Tools</title>
+<link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar"></div>
+    <div class="main">
+      <div class="topbar" id="topbar"></div>
+
+      <div class="card">
+        <div class="section-title" style="justify-content:space-between;">
+          <span>Tool Plans <span class="count" id="plan-count">0</span></span>
+          <button class="btn btn-primary btn-sm" style="width:auto;" onclick="openModal()">+ Create Plan</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Tools</th>
+              <th>Price</th>
+              <th>Duration</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="plans-tbody">
+            <tr><td colspan="6">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="modal-backdrop">
+    <div class="modal" style="max-width:540px;">
+      <h3 id="modal-title">Create Plan</h3>
+      <form id="plan-form">
+        <input type="hidden" name="id" />
+        <div class="form-group">
+          <label>Plan Name <span style="color:var(--danger)">*</span></label>
+          <input type="text" name="name" required placeholder="e.g. Writer Bundle" />
+        </div>
+        <div class="form-group">
+          <label>Description</label>
+          <textarea name="description" rows="2" placeholder="Brief description shown to users"></textarea>
+        </div>
+        <div class="form-group">
+          <label>Price (PKR)</label>
+          <input type="number" name="price" min="0" step="1" value="0" />
+        </div>
+        <div class="form-group">
+          <label>Duration (days)</label>
+          <input type="number" name="duration_days" min="1" value="30" required />
+        </div>
+        <div class="form-group">
+          <label>Tools included in this plan</label>
+          <div id="tool-checkboxes" style="max-height:200px; overflow-y:auto; border:1px solid var(--border); border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:8px;">
+            Loading tools...
+          </div>
+        </div>
+        <div class="form-group">
+          <label><input type="checkbox" name="is_active" checked style="width:auto; margin-right:8px;" />Active (visible in Reseller Panel)</label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary" style="width:auto;">Save Plan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+  <script>
+    let plans = [];
+    let allTools = [];
+
+    function renderToolCheckboxes(selectedIds = []) {
+      const container = document.getElementById("tool-checkboxes");
+      const payableTools = allTools.filter((t) => !t.is_affiliate);
+      if (payableTools.length === 0) {
+        container.innerHTML = `<span style="color:var(--text-muted); font-size:13px;">No paid tools available yet. Add tools first.</span>`;
+        return;
+      }
+      container.innerHTML = payableTools
+        .map((t) => `
+          <label style="display:flex; align-items:center; gap:8px; font-size:14px; cursor:pointer;">
+            <input type="checkbox" name="tool_ids" value="${t.id}"
+              ${selectedIds.includes(t.id) ? "checked" : ""}
+              style="width:auto; margin:0;" />
+            ${t.name} <span style="color:var(--text-muted); font-size:12px;">(PKR ${Number(t.price).toFixed(0)})</span>
+          </label>`
+        )
+        .join("");
+    }
+
+    function openModal(plan) {
+      document.getElementById("modal-title").textContent = plan ? "Edit Plan" : "Create Plan";
+      const form = document.getElementById("plan-form");
+      form.reset();
+      form.id.value = plan ? plan.id : "";
+      if (plan) {
+        form.name.value = plan.name;
+        form.description.value = plan.description || "";
+        form.price.value = plan.price;
+        form.duration_days.value = plan.duration_days;
+        form.is_active.checked = plan.is_active;
+        renderToolCheckboxes(plan.tools.map((t) => t.id));
+      } else {
+        renderToolCheckboxes([]);
+      }
+      document.getElementById("modal-backdrop").classList.remove("hidden");
+    }
+
+    function closeModal() {
+      document.getElementById("modal-backdrop").classList.add("hidden");
+    }
+
+    function renderPlans() {
+      document.getElementById("plan-count").textContent = plans.length;
+      const tbody = document.getElementById("plans-tbody");
+      if (plans.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">No plans yet. Create your first bundle.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = plans
+        .map((p) => `
+          <tr>
+            <td><strong>${p.name}</strong></td>
+            <td>${p.tools.map((t) => t.name).join(", ") || "-"}</td>
+            <td>PKR ${Number(p.price).toFixed(0)}</td>
+            <td>${p.duration_days}d</td>
+            <td><span class="badge ${p.is_active ? "badge-success" : "badge-expired"}">${p.is_active ? "Active" : "Hidden"}</span></td>
+            <td class="row-actions">
+              <button class="btn btn-outline btn-sm" onclick="openModal(plans.find(x=>x.id===${p.id}))">Edit</button>
+              <button class="btn btn-danger btn-sm" onclick="deletePlan(${p.id})">Delete</button>
+            </td>
+          </tr>`)
+        .join("");
+    }
+
+    async function loadPlans() {
+      plans = await api("/api/admin/plans");
+      renderPlans();
+    }
+
+    async function deletePlan(id) {
+      if (!confirm("Delete this plan?")) return;
+      try {
+        await api(`/api/admin/plans/${id}`, { method: "DELETE" });
+        showToast("Plan deleted.");
+        await loadPlans();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    document.getElementById("plan-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = new FormData(e.target);
+      const id = form.get("id");
+      const toolIds = [...document.querySelectorAll('input[name="tool_ids"]:checked')].map((cb) => Number(cb.value));
+      const payload = {
+        name: form.get("name"),
+        description: form.get("description"),
+        price: Number(form.get("price") || 0),
+        duration_days: Number(form.get("duration_days")),
+        is_active: form.get("is_active") === "on",
+        tool_ids: toolIds,
+      };
+      try {
+        if (id) {
+          await api(`/api/admin/plans/${id}`, { method: "PUT", body: payload });
+        } else {
+          await api("/api/admin/plans", { method: "POST", body: payload });
+        }
+        showToast("Plan saved.");
+        closeModal();
+        await loadPlans();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    (async function init() {
+      const currentUser = await requireAuth(["main_admin"]);
+      if (!currentUser) return;
+      renderSidebar("admin-plans", currentUser);
+      renderTopbar("Plans", "Create all-in-one tool bundles to grant to users in one click.", currentUser);
+      try {
+        allTools = await api("/api/admin/tools");
+        await loadPlans();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    })();
+  </script>
+</body>
+</html>

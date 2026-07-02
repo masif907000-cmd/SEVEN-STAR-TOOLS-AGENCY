@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Payments | Seven Star Tools</title>
+<link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar"></div>
+    <div class="main">
+      <div class="topbar" id="topbar"></div>
+
+      <div class="card">
+        <div class="tabs">
+          <button class="tab-btn active" data-status="pending" onclick="loadPayments('pending')">Pending</button>
+          <button class="tab-btn" data-status="approved" onclick="loadPayments('approved')">Approved</button>
+          <button class="tab-btn" data-status="rejected" onclick="loadPayments('rejected')">Rejected</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Proof</th>
+              <th>User</th>
+              <th>Tool</th>
+              <th>Amount</th>
+              <th>Method</th>
+              <th>Reference</th>
+              <th>Submitted</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="payments-tbody">
+            <tr><td colspan="8">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+  <script>
+    let toolsById = {};
+    let usersById = {};
+
+    function renderPayments(list, status) {
+      const tbody = document.getElementById("payments-tbody");
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8">No ${status} payments.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = list
+        .map((p) => {
+          const user = usersById[p.user_id];
+          const tool = toolsById[p.tool_id];
+          const actions =
+            status === "pending"
+              ? `<div class="row-actions">
+                  <button class="btn btn-primary btn-sm" onclick="review(${p.id}, 'approve')">Approve</button>
+                  <button class="btn btn-danger btn-sm" onclick="review(${p.id}, 'reject')">Reject</button>
+                </div>`
+              : `<span class="badge ${status === "approved" ? "badge-success" : "badge-rejected"}">${status}</span>`;
+          return `
+          <tr>
+            <td><a href="${p.transaction_proof_url}" target="_blank"><img class="proof-thumb" src="${p.transaction_proof_url}" alt="proof" /></a></td>
+            <td>${user ? user.username : p.user_id}</td>
+            <td>${tool ? tool.name : p.tool_id}</td>
+            <td>PKR ${Number(p.amount).toFixed(0)}</td>
+            <td>${p.method}</td>
+            <td>${p.transaction_ref || "-"}</td>
+            <td>${formatDate(p.submitted_at)}</td>
+            <td>${actions}</td>
+          </tr>`;
+        })
+        .join("");
+    }
+
+    async function review(id, action) {
+      const note = action === "reject" ? prompt("Optional note for rejection:") || "" : "";
+      try {
+        await api(`/api/admin/payments/${id}/${action}`, { method: "POST", body: { admin_note: note } });
+        showToast(action === "approve" ? "Payment approved, subscription activated." : "Payment rejected.");
+        const activeTab = document.querySelector(".tab-btn.active").dataset.status;
+        await loadPayments(activeTab);
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function loadPayments(status) {
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.status === status));
+      try {
+        const list = await api(`/api/admin/payments?status_filter=${status}`);
+        renderPayments(list, status);
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    (async function init() {
+      const currentUser = await requireAuth(["main_admin"]);
+      if (!currentUser) return;
+      renderSidebar("admin-payments", currentUser);
+      renderTopbar("Payments", "Review and approve manual payment submissions.", currentUser);
+
+      try {
+        const [tools, users] = await Promise.all([api("/api/admin/tools"), api("/api/admin/users")]);
+        tools.forEach((t) => (toolsById[t.id] = t));
+        users.forEach((u) => (usersById[u.id] = u));
+        await loadPayments("pending");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>My Tools | Seven Star Tools</title>
+<link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar"></div>
+    <div class="main">
+      <div class="topbar" id="topbar"></div>
+
+      <!-- Hero welcome card -->
+      <div style="background:linear-gradient(135deg,var(--bg-sidebar) 0%,#0e3d27 100%); border-radius:var(--radius); padding:28px 32px; color:#fff; margin-bottom:24px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px;">
+        <div>
+          <h2 id="hero-greeting" style="margin:0 0 4px; font-size:22px; color:#fff;">Good day!</h2>
+          <p style="margin:0; color:#b7d8c5; font-size:14px;">Here are all the tools you have access to.</p>
+        </div>
+        <a href="/shop.html" class="btn btn-primary" style="width:auto; background:var(--primary-light); color:#0e3d27; font-weight:700;">Browse Shop &#8599;</a>
+      </div>
+
+      <!-- Active subscriptions -->
+      <div class="card" style="margin-bottom:24px;">
+        <div class="section-title">
+          My Tools <span class="count" id="sub-count">0</span>
+        </div>
+        <div class="grid" id="subscriptions-grid">
+          <div class="empty-state" style="padding:48px 20px; text-align:center; color:var(--text-muted);">
+            <p style="font-size:15px;">You haven&rsquo;t been given access to any tools yet.</p>
+            <a href="/shop.html" class="btn btn-primary" style="width:auto; margin-top:12px;">Go to Shop</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+  <script>
+    function greet(username) {
+      const hour = new Date().getHours();
+      const word = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+      document.getElementById("hero-greeting").textContent = `${word}, ${username} 👋`;
+    }
+
+    function renderSubscriptions(subs) {
+      const grid = document.getElementById("subscriptions-grid");
+      const active = subs.filter((s) => s.status === "active");
+      document.getElementById("sub-count").textContent = active.length;
+
+      if (active.length === 0) return;
+
+      grid.innerHTML = active
+        .map(
+          (sub) => `
+          <div class="tool-card">
+            <div class="tool-icon">${toolIconHtml(sub.tool)}</div>
+            <div class="tool-body">
+              <h4>${sub.tool.name}</h4>
+              <p>${sub.tool.description || ""}</p>
+              <span class="badge badge-success">Active until ${formatDate(sub.end_date)}</span>
+              <div class="tool-footer" style="margin-top:12px;">
+                <a class="btn btn-primary btn-sm btn-block"
+                   href="${sub.tool.external_link || '#'}"
+                   target="_blank" rel="noopener">
+                  Access &#8599;
+                </a>
+              </div>
+            </div>
+          </div>`
+        )
+        .join("");
+    }
+
+    (async function init() {
+      const currentUser = await requireAuth();
+      if (!currentUser) return;
+
+      // Redirect admins to their correct panel if they land here by mistake
+      if (currentUser.role === "main_admin") {
+        window.location.href = "/admin/dashboard.html"; return;
+      }
+      if (currentUser.role === "super_admin") {
+        window.location.href = "/admin/reseller.html"; return;
+      }
+      if (currentUser.role === "tool_admin") {
+        window.location.href = "/admin/tools.html"; return;
+      }
+
+      renderSidebar("dashboard", currentUser);
+      renderTopbar("My Tools", "Tools you currently have access to.", currentUser);
+      greet(currentUser.full_name || currentUser.username);
+
+      try {
+        const subs = await api("/api/me/subscriptions");
+        renderSubscriptions(subs);
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    })();
+  </script>
+</body>
+</html>

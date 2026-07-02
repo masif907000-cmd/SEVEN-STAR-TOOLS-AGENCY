@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Seven Star Tools - Quick Access",
+  "version": "1.0.0",
+  "description": "Quickly log in and open your Seven Star Tools subscriptions from any tab.",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Seven Star Tools"
+  },
+  "permissions": ["storage"],
+  "host_permissions": ["http://localhost:8010/*", "http://127.0.0.1:8010/*"]
+}

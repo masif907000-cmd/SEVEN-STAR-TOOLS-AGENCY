@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Admin Accounts | Seven Star Tools</title>
+<link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar"></div>
+    <div class="main">
+      <div class="topbar" id="topbar"></div>
+
+      <div class="card">
+        <div class="section-title" style="justify-content:space-between;">
+          <span>Admin Accounts <span class="count" id="admin-count">0</span></span>
+          <button class="btn btn-primary btn-sm" onclick="openModal()">+ Add Admin</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Username</th>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Role</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="admins-tbody">
+            <tr><td colspan="5">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="modal-backdrop">
+    <div class="modal">
+      <h3>Add Admin Account</h3>
+      <form id="admin-form">
+        <div class="form-group">
+          <label>Full Name</label>
+          <input type="text" name="full_name" />
+        </div>
+        <div class="form-group">
+          <label>Username</label>
+          <input type="text" name="username" required minlength="3" />
+        </div>
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" name="email" required />
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" name="password" required minlength="6" />
+        </div>
+        <div class="form-group">
+          <label>Role</label>
+          <select name="role">
+            <option value="tool_admin">Update Panel (tools only)</option>
+            <option value="super_admin">Super Admin (reseller — add users, activate access)</option>
+            <option value="main_admin">Main Admin (full website control)</option>
+          </select>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+  <script>
+    function openModal() {
+      document.getElementById("admin-form").reset();
+      document.getElementById("modal-backdrop").classList.remove("hidden");
+    }
+    function closeModal() {
+      document.getElementById("modal-backdrop").classList.add("hidden");
+    }
+
+    function renderAdmins(list) {
+      const admins = list.filter((u) => u.role === "tool_admin" || u.role === "super_admin" || u.role === "main_admin");
+      document.getElementById("admin-count").textContent = admins.length;
+      const tbody = document.getElementById("admins-tbody");
+      if (admins.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5">No admin accounts yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = admins
+        .map(
+          (u) => `
+        <tr>
+          <td><strong>${u.username}</strong></td>
+          <td>${u.full_name || "-"}</td>
+          <td>${u.email}</td>
+          <td>
+            <select onchange="changeRole(${u.id}, this.value)" style="padding:6px 10px; border-radius:8px; border:1px solid var(--border);">
+              <option value="tool_admin" ${u.role === "tool_admin" ? "selected" : ""}>Update Panel</option>
+              <option value="super_admin" ${u.role === "super_admin" ? "selected" : ""}>Super Admin (Reseller)</option>
+              <option value="main_admin" ${u.role === "main_admin" ? "selected" : ""}>Main Admin (Full)</option>
+              <option value="user">Revoke (Regular User)</option>
+            </select>
+          </td>
+          <td><button class="btn btn-danger btn-sm" onclick="removeAdmin(${u.id})">Delete</button></td>
+        </tr>`
+        )
+        .join("");
+    }
+
+    async function loadAdmins() {
+      const users = await api("/api/admin/users");
+      renderAdmins(users);
+    }
+
+    async function changeRole(id, role) {
+      try {
+        await api(`/api/admin/users/${id}/role`, { method: "PUT", body: { role } });
+        showToast("Role updated.");
+        await loadAdmins();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function removeAdmin(id) {
+      if (!confirm("Delete this admin account?")) return;
+      try {
+        await api(`/api/admin/users/${id}`, { method: "DELETE" });
+        showToast("Admin account deleted.");
+        await loadAdmins();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    document.getElementById("admin-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = new FormData(e.target);
+      try {
+        await api("/api/admin/users/admins", {
+          method: "POST",
+          body: {
+            full_name: form.get("full_name"),
+            username: form.get("username"),
+            email: form.get("email"),
+            password: form.get("password"),
+            role: form.get("role"),
+          },
+        });
+        showToast("Admin account created.");
+        closeModal();
+        await loadAdmins();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    (async function init() {
+      const currentUser = await requireAuth(["main_admin"]);
+      if (!currentUser) return;
+      renderSidebar("admin-admins", currentUser);
+      renderTopbar("Admin Accounts", "Create and manage admin/staff accounts and roles.", currentUser);
+      try {
+        await loadAdmins();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    })();
+  </script>
+</body>
+</html>

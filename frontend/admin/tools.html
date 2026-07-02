@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Update Panel | Seven Star Tools</title>
+<link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar"></div>
+    <div class="main">
+      <div class="topbar" id="topbar"></div>
+
+      <div class="card">
+        <div class="section-title" style="justify-content:space-between;">
+          <span>Tools <span class="count" id="tool-count">0</span></span>
+          <button class="btn btn-primary btn-sm" onclick="openModal()">+ Add New Tool</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Category</th>
+              <th>Type</th>
+              <th>Price</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="tools-tbody">
+            <tr><td colspan="6">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="modal-backdrop">
+    <div class="modal">
+      <h3 id="modal-title">Add Tool</h3>
+      <form id="tool-form">
+        <input type="hidden" name="id" />
+        <div class="form-group">
+          <label>Name</label>
+          <input type="text" name="name" required />
+        </div>
+        <div class="form-group">
+          <label>Description</label>
+          <textarea name="description" rows="3"></textarea>
+        </div>
+        <div class="form-group">
+          <label>Category</label>
+          <input type="text" name="category" placeholder="SEO, Writing, etc." />
+        </div>
+        <div class="form-group">
+          <label>Icon URL (optional)</label>
+          <input type="url" name="icon_url" placeholder="https://...png" />
+        </div>
+        <div class="form-group">
+          <label>External Link (where Access/Visit opens)</label>
+          <input type="url" name="external_link" placeholder="https://" />
+        </div>
+        <div class="form-group">
+          <label>
+            <input type="checkbox" name="is_affiliate" style="width:auto; margin-right:8px;" onchange="toggleAffiliateFields(this.checked)" />
+            Free referral link (no subscription/payment — just links out)
+          </label>
+        </div>
+        <div id="paid-fields">
+          <div class="form-group">
+            <label>Price (PKR)</label>
+            <input type="number" name="price" min="0" step="1" />
+          </div>
+          <div class="form-group">
+            <label>Duration (days)</label>
+            <input type="number" name="duration_days" min="1" value="30" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label><input type="checkbox" name="is_premium" checked style="width:auto; margin-right:8px;" />Premium tool</label>
+        </div>
+        <div class="form-group">
+          <label><input type="checkbox" name="is_active" checked style="width:auto; margin-right:8px;" />Active (visible to users)</label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+  <script>
+    let tools = [];
+
+    function toggleAffiliateFields(isAffiliate) {
+      document.getElementById("paid-fields").classList.toggle("hidden", isAffiliate);
+    }
+
+    function openModal(tool) {
+      document.getElementById("modal-title").textContent = tool ? "Edit Tool" : "Add New Tool";
+      const form = document.getElementById("tool-form");
+      form.reset();
+      form.id.value = tool ? tool.id : "";
+      if (tool) {
+        form.name.value = tool.name;
+        form.description.value = tool.description || "";
+        form.category.value = tool.category || "";
+        form.icon_url.value = tool.icon_url || "";
+        form.external_link.value = tool.external_link || "";
+        form.price.value = tool.price;
+        form.duration_days.value = tool.duration_days;
+        form.is_affiliate.checked = tool.is_affiliate;
+        form.is_premium.checked = tool.is_premium;
+        form.is_active.checked = tool.is_active;
+      }
+      toggleAffiliateFields(form.is_affiliate.checked);
+      document.getElementById("modal-backdrop").classList.remove("hidden");
+    }
+
+    function closeModal() {
+      document.getElementById("modal-backdrop").classList.add("hidden");
+    }
+
+    function renderTools() {
+      document.getElementById("tool-count").textContent = tools.length;
+      const tbody = document.getElementById("tools-tbody");
+      if (tools.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6">No tools yet. Add your first one.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = tools
+        .map(
+          (t) => `
+        <tr>
+          <td><strong>${t.name}</strong></td>
+          <td>${t.category || "-"}</td>
+          <td><span class="badge ${t.is_affiliate ? "" : "badge-success"}">${t.is_affiliate ? "Referral" : "Subscription"}</span></td>
+          <td>${t.is_affiliate ? "Free" : "PKR " + Number(t.price).toFixed(0)}</td>
+          <td><span class="badge ${t.is_active ? "badge-success" : "badge-expired"}">${t.is_active ? "Active" : "Hidden"}</span></td>
+          <td class="row-actions">
+            <button class="btn btn-outline btn-sm" onclick="openModal(tools.find(x => x.id === ${t.id}))">Edit</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteTool(${t.id})">Delete</button>
+          </td>
+        </tr>`
+        )
+        .join("");
+    }
+
+    async function loadTools() {
+      tools = await api("/api/admin/tools");
+      renderTools();
+    }
+
+    async function deleteTool(id) {
+      if (!confirm("Delete this tool? This cannot be undone.")) return;
+      try {
+        await api(`/api/admin/tools/${id}`, { method: "DELETE" });
+        showToast("Tool deleted.");
+        await loadTools();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    document.getElementById("tool-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = new FormData(e.target);
+      const id = form.get("id");
+      const isAffiliate = form.get("is_affiliate") === "on";
+      const payload = {
+        name: form.get("name"),
+        description: form.get("description"),
+        category: form.get("category"),
+        icon_url: form.get("icon_url"),
+        external_link: form.get("external_link"),
+        price: isAffiliate ? 0 : Number(form.get("price") || 0),
+        duration_days: isAffiliate ? 0 : Number(form.get("duration_days") || 30),
+        is_affiliate: isAffiliate,
+        is_premium: form.get("is_premium") === "on",
+        is_active: form.get("is_active") === "on",
+      };
+      try {
+        if (id) {
+          await api(`/api/admin/tools/${id}`, { method: "PUT", body: payload });
+        } else {
+          await api("/api/admin/tools", { method: "POST", body: payload });
+        }
+        showToast("Tool saved.");
+        closeModal();
+        await loadTools();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    (async function init() {
+      const currentUser = await requireAuth(["super_admin", "tool_admin"]);
+      if (!currentUser) return;
+      renderSidebar("admin-tools", currentUser);
+      renderTopbar("Update Panel", "Add, edit, or hide tools shown to users.", currentUser);
+      try {
+        await loadTools();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    })();
+  </script>
+</body>
+</html>

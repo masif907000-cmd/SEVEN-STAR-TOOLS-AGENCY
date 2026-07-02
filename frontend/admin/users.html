@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Users | Seven Star Tools</title>
+<link rel="stylesheet" href="/assets/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar"></div>
+    <div class="main">
+      <div class="topbar" id="topbar"></div>
+
+      <div class="card">
+        <div class="section-title" style="justify-content:space-between; flex-wrap:wrap; gap:12px;">
+          <span>All Users <span class="count" id="user-count">0</span></span>
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <input type="search" id="search-box" placeholder="Search username or email..."
+              style="padding:8px 12px; border:1px solid var(--border); border-radius:8px; font-size:14px; width:220px;" />
+            <button class="btn btn-primary btn-sm" style="width:auto;" onclick="openAddModal()">+ Add User</button>
+          </div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Username</th>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th>Joined</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="users-tbody">
+            <tr><td colspan="7">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add User Modal -->
+  <div class="modal-backdrop hidden" id="add-modal">
+    <div class="modal">
+      <h3>Add New User</h3>
+      <form id="add-user-form">
+        <div class="form-group">
+          <label>Full Name</label>
+          <input type="text" name="full_name" placeholder="Optional" />
+        </div>
+        <div class="form-group">
+          <label>Username <span style="color:var(--danger)">*</span></label>
+          <input type="text" name="username" required minlength="3" />
+        </div>
+        <div class="form-group">
+          <label>Email <span style="color:var(--danger)">*</span></label>
+          <input type="email" name="email" required />
+        </div>
+        <div class="form-group">
+          <label>Password <span style="color:var(--danger)">*</span></label>
+          <input type="password" name="password" required minlength="6" />
+        </div>
+        <div id="add-alert"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" onclick="closeAddModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary" style="width:auto;">Create User</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+  <script>
+    let users = [];
+
+    function openAddModal() {
+      document.getElementById("add-user-form").reset();
+      document.getElementById("add-alert").innerHTML = "";
+      document.getElementById("add-modal").classList.remove("hidden");
+    }
+
+    function closeAddModal() {
+      document.getElementById("add-modal").classList.add("hidden");
+    }
+
+    function renderUsers(list) {
+      const tbody = document.getElementById("users-tbody");
+      document.getElementById("user-count").textContent = list.length;
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--text-muted);">No users found.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = list
+        .map(
+          (u) => `
+        <tr>
+          <td><strong>${u.username}</strong></td>
+          <td>${u.full_name || "-"}</td>
+          <td>${u.email}</td>
+          <td><span class="badge badge-success">${u.role}</span></td>
+          <td><span class="badge ${u.is_active ? "badge-success" : "badge-expired"}">${u.is_active ? "Active" : "Disabled"}</span></td>
+          <td>${formatDate(u.created_at)}</td>
+          <td class="row-actions">
+            ${
+              u.is_active
+                ? `<button class="btn btn-danger btn-sm" onclick="toggleActive(${u.id}, false)">Disable</button>`
+                : `<button class="btn btn-outline btn-sm" onclick="toggleActive(${u.id}, true)">Enable</button>`
+            }
+          </td>
+        </tr>`
+        )
+        .join("");
+    }
+
+    async function toggleActive(id, activate) {
+      try {
+        await api(`/api/admin/users/${id}/${activate ? "activate" : "deactivate"}`, { method: "PUT" });
+        showToast(activate ? "User enabled." : "User disabled.");
+        await loadUsers();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function loadUsers() {
+      users = await api("/api/admin/users");
+      renderUsers(users);
+    }
+
+    document.getElementById("search-box").addEventListener("input", (e) => {
+      const q = e.target.value.toLowerCase();
+      renderUsers(users.filter((u) =>
+        u.username.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+      ));
+    });
+
+    document.getElementById("add-user-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const alertBox = document.getElementById("add-alert");
+      alertBox.innerHTML = "";
+      const form = new FormData(e.target);
+      try {
+        await api("/api/admin/users/create-user", {
+          method: "POST",
+          body: {
+            full_name: form.get("full_name") || null,
+            username: form.get("username"),
+            email: form.get("email"),
+            password: form.get("password"),
+          },
+        });
+        showToast("User created successfully.");
+        closeAddModal();
+        await loadUsers();
+      } catch (err) {
+        alertBox.innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      }
+    });
+
+    (async function init() {
+      const currentUser = await requireAuth(["super_admin", "main_admin"]);
+      if (!currentUser) return;
+      renderSidebar("admin-users", currentUser);
+      renderTopbar("Users", "Browse and manage all registered users.", currentUser);
+      try {
+        await loadUsers();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    })();
+  </script>
+</body>
+</html>
